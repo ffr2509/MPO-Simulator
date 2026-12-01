@@ -270,7 +270,7 @@ tfoot td{font-weight:800;border-bottom:0;color:#fff}
       <div class="row"><label>Connected to</label><div class="segc" id="inletSeg"><button data-v="main" class="on">Main DS</button><button data-v="rear">5" Rear</button><button data-v="aux">2&frac12;" Aux</button></div></div>
       <div class="row"><label>Static psi</label><input type="range" id="static" min="20" max="120" step="5" value="75"><div class="val" id="staticV">75</div></div>
       <div class="row"><label>Supply hose</label><input type="range" id="supLen" min="50" max="2000" step="50" value="100"><div class="val" id="supLenV">100 ft</div></div>
-      <div class="row"><label>Water main</label><div class="segc" id="strSeg"><button data-v="0" class="on">Ideal</button><button data-v="2500">Strong</button><button data-v="1200">Average</button><button data-v="600">Weak</button></div></div>
+      <div class="row"><label>Water main</label><div class="segc" id="strSeg"><button data-v="0" class="on">Ideal</button><button data-v="2500">Strong</button><button data-v="1200">Average</button><button data-v="300">Weak</button></div></div>
       <div class="row" style="margin-bottom:0"><button class="sbtn" id="refill">Refill tank</button><button class="sbtn" id="settings">Settings</button><button class="sbtn" id="reset" style="margin-left:auto">Reset all</button></div>
       <div id="note"></div>
     </div>
@@ -299,12 +299,12 @@ const TANK_CAP = 500;
 const CFG = { c175:13.7, c250:1.65, c300:0.8, presetP:125, presetR:1000 };  // editable in Settings
 
 const HOSE = {
-  h175:{ label:'1¾"', C:()=>CFG.c175, kv:500, d:1.75 },
-  h250:{ label:'2½"', C:()=>CFG.c250, kv:500, d:2.5 },
-  h300:{ label:'3"',  C:()=>CFG.c300, kv:700, d:3 },
-  h500:{ label:'5"',  C:()=>0.08,     kv:1800, d:5 },
-  pipe:{ label:'piped', C:()=>0, fixed:25e-6, kv:1500 },
-  reel:{ label:'1" booster', C:()=>150, kv:120, d:1 }
+  h175:{ label:'1¾"', C:()=>CFG.c175, kv:500, kd:21, d:1.75 },
+  h250:{ label:'2½"', C:()=>CFG.c250, kv:500, kd:45, d:2.5 },
+  h300:{ label:'3"',  C:()=>CFG.c300, kv:700, kd:62, d:3 },
+  h500:{ label:'5"',  C:()=>0.08,     kv:1800, kd:105, d:5 },
+  pipe:{ label:'piped', C:()=>0, fixed:25e-6, kv:1500, kd:95 },
+  reel:{ label:'1" booster', C:()=>150, kv:120, kd:4, d:1 }
 };
 const SB = d => 29.7*d*d;
 const NOZ = {
@@ -352,6 +352,9 @@ let hist = [];
 // largest hose in the lay (the length at the pump) sets valve flow and what a burst looks like
 // nozzle reaction (lb): smooth bore 1.57 × d² × NP; fog 0.0505 × GPM × √NP
 function nozReaction(l){ if(l.q<0.5 || l.np<=0) return 0; const z=NOZ[l.noz]; return z.d ? 1.57*z.d*z.d*l.np : 0.0505*l.q*Math.sqrt(l.np); }
+// Discharge valve: a partly open valve throttles hard, so line pressure only reaches pump pressure
+// near full open (about 2/3 of pump pressure at half open on a flowing handline).
+function dischK(v,kd,kmax){ if(v<=0.01) return 0; if(v>=0.999) return kmax; const a=kd*v/(1-v); return 1/(1/a+1/kmax); }
 function lineHose(l){ return l.segs ? (HAND.order.find(k=>l.segs[k]>0)||'h175') : l.hose; }
 function lineR(l){
   const h=HOSE[lineHose(l)], K=NOZ[l.noz].K*l.nf;
@@ -365,7 +368,7 @@ function lineR(l){
            Ra: tl ? 40/(K0*K0*80) : 0,            // tower ladder appliance: 40 psi at the tip's rated flow (80 psi NP)
            P0: tl ? 0.434*l.elev : 0,             // elevation head
 
-           Rv: l.valve>0.01 ? 1/Math.pow(h.kv*l.valve*l.valve,2) : Infinity };
+           Rv: (()=>{ const k=dischK(l.valve,h.kd,h.kv); return k>0 ? 1/(k*k) : Infinity; })() };
 }
 // Intake valve: hydrant pressure builds steadily as the valve is opened, so a slow open lets the
 // governor bring RPM down smoothly and a fast open produces a discharge spike.
