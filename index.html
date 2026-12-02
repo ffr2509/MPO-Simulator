@@ -148,6 +148,10 @@ th{font-size:9.5px;letter-spacing:.5px;color:#8d96a0;text-align:right;font-weigh
 td{text-align:right;padding:3px 3px;font-family:ui-monospace,Menlo,monospace;border-bottom:1px solid #24282c}
 th:first-child,td:first-child{text-align:left;font-family:inherit}
 tfoot td{font-weight:800;border-bottom:0;color:#fff}
+tr.np-ok td{background:#1f8f45b3;color:#fff}
+tr.np-lo td{background:#c62828c0;color:#fff}
+tr.np-hi td{background:#ff2a1ae6;color:#fff;font-weight:800}
+tr.np-hi2 td{background:#4a1010;color:#ffb3ad}
 #hyd{flex:1;min-height:0;overflow:hidden}
 #hydbody.hide{visibility:hidden}
 #note{font-size:11px;color:#ffcf6b;min-height:15px;margin-top:4px}
@@ -304,19 +308,19 @@ const HOSE = {
   h300:{ label:'3"',  C:()=>CFG.c300, kv:700, kd:62, d:3 },
   h500:{ label:'5"',  C:()=>0.08,     kv:1800, kd:105, d:5 },
   pipe:{ label:'piped', C:()=>0, fixed:25e-6, kv:1500, kd:95 },
-  reel:{ label:'1" booster', C:()=>150, kv:120, kd:4, d:1 }
+  reel:{ label:'1" booster', C:()=>150, kv:120, kd:4, d:1, rnp:100 }
 };
 const SB = d => 29.7*d*d;
 const NOZ = {
-  sb78:  { label:'⅞" SB',            K:SB(0.875), d:0.875, short:'⅞"' },
-  fog160:{ label:'160 @ 50 fog',     K:160/Math.sqrt(50), short:'fog' },
-  sb1316:{ label:'1 3/16" SB',       K:SB(1.1875), d:1.1875, short:'1 3/16"' },
-  t138:  { label:'1⅜" tip',          K:SB(1.375), d:1.375 },
-  t112:  { label:'1½" tip',          K:SB(1.5), d:1.5 },
-  t134:  { label:'1¾" tip',          K:SB(1.75), d:1.75 },
-  t2:    { label:'2" tip',           K:SB(2), d:2 },
+  sb78:  { label:'⅞" SB',            K:SB(0.875), d:0.875, short:'⅞"', rnp:50 },
+  fog160:{ label:'160 @ 50 fog',     K:160/Math.sqrt(50), short:'fog', rnp:50 },
+  sb1316:{ label:'1 3/16" SB',       K:SB(1.1875), d:1.1875, short:'1 3/16"', rnp:50 },
+  t138:  { label:'1⅜" tip',          K:SB(1.375), d:1.375, rnp:80 },
+  t112:  { label:'1½" tip',          K:SB(1.5), d:1.5, rnp:80 },
+  t134:  { label:'1¾" tip',          K:SB(1.75), d:1.75, rnp:80 },
+  t2:    { label:'2" tip',           K:SB(2), d:2, rnp:80 },
   reel:  { label:'30 @ 100 fog',     K:3 },
-  mon500:{ label:'Monitor 500@100',  K:500/Math.sqrt(100), short:'monitor' }
+  mon500:{ label:'Monitor 500@100',  K:500/Math.sqrt(100), short:'monitor', rnp:100 }
 };
 // hand lines: any mix of 3", 2½" and 1¾" in series (listed pump-to-nozzle), any of these nozzles
 const HAND = { order:['h300','h250','h175'], noz:['sb78','fog160','sb1316','mon500'], maxEach:30 };
@@ -351,6 +355,9 @@ let hist = [];
    ===================================================================== */
 // largest hose in the lay (the length at the pump) sets valve flow and what a burst looks like
 // nozzle reaction (lb): smooth bore 1.57 × d² × NP; fog 0.0505 × GPM × √NP
+// answer-key row color: green 80-120% of required nozzle pressure, red below 80%, flashing red above 120%
+function npClass(l,blink){ const r=NOZ[l.noz].rnp; if(!r) return ''; const f=l.np/r;
+  return f>1.2 ? (blink?'np-hi':'np-hi2') : f>=0.8 ? 'np-ok' : 'np-lo'; }
 function nozReaction(l){ if(l.q<0.5 || l.np<=0) return 0; const z=NOZ[l.noz]; return z.d ? 1.57*z.d*z.d*l.np : 0.0505*l.q*Math.sqrt(l.np); }
 // Discharge valve: a partly open valve throttles hard, so line pressure only reaches pump pressure
 // near full open (about 2/3 of pump pressure at half open on a flowing handline).
@@ -612,7 +619,7 @@ function render(dt){
   // hydraulics table
   let h='';
   for(const l of lines){ if(l.valve<=0.01) continue;
-    h+=`<tr><td>${l.name.replace(' Disch.','').replace(' Driver Side',' DS').replace(' Officer Side',' OS')}</td><td>${Math.round(l.q)}</td><td>${Math.round(l.np)}</td><td>${Math.round(nozReaction(l))}</td><td>${Math.round(l.fl)}</td><td>${Math.round(l.pd)}</td></tr>`;
+    h+=`<tr class="${npClass(l,blink)}"><td>${l.name.replace(' Disch.','').replace(' Driver Side',' DS').replace(' Officer Side',' OS')}</td><td>${Math.round(l.q)}</td><td>${Math.round(l.np)}</td><td>${Math.round(nozReaction(l))}</td><td>${Math.round(l.fl)}</td><td>${Math.round(l.pd)}</td></tr>`;
     if(l.kind==='ldh') h+=`<tr><td colspan="6" style="color:#aab2bb;padding-left:14px">↳ tower ladder: appliance ${Math.round(l.ap||0)} psi + elevation ${Math.round(l.el||0)} psi</td></tr>`; }
   if(lastTxt.hyd!==h){ lastTxt.hyd=h; $('hydrows').innerHTML=h||'<tr><td colspan="6" style="text-align:left;color:#8d96a0;font-family:inherit">No discharges open</td></tr>'; }
   { const tl=lines.find(x=>x.kind==='ldh'); txt('tlStat',`Elevation loss ${Math.round(0.434*tl.elev)} psi\nAppliance loss ${tl.q>0.5?Math.round(tl.ap):40} psi`); }
